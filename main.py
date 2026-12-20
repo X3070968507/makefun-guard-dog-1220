@@ -9,8 +9,8 @@ Standard library only.
 """
 
 import binascii
+import hashlib
 import os
-import shutil
 import struct
 import sys
 from pathlib import Path
@@ -73,17 +73,22 @@ def main() -> int:
     dest_dir = output_dir()
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / "entry.png"
-    shutil.copyfile(source, dest)
-    os.chmod(dest, 0o644)
+    # Atomic publish: write beside the target, then rename over it so a
+    # reader never sees a half-written image.
+    tmp = dest_dir / ".entry.png.tmp"
+    tmp.write_bytes(data)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, dest)
 
     # Readback verification: the copy must be byte-identical and valid.
     copied = validate_png(dest)
     if copied != data:
         print("error: output copy differs from source", file=sys.stderr)
         return 1
+    digest = hashlib.sha256(data).hexdigest()
     print(
         f"ok: {dest} ({len(data)} bytes, "
-        f"{EXPECTED_WIDTH}x{EXPECTED_HEIGHT} PNG)"
+        f"{EXPECTED_WIDTH}x{EXPECTED_HEIGHT} PNG, sha256={digest})"
     )
     return 0
 
