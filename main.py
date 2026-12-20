@@ -8,6 +8,7 @@ with mode 0644, then verifies the copy by reading it back.
 Standard library only.
 """
 
+import binascii
 import os
 import shutil
 import struct
@@ -35,6 +36,12 @@ def validate_png(path: Path) -> bytes:
             f"{path} is {width}x{height}, expected "
             f"{EXPECTED_WIDTH}x{EXPECTED_HEIGHT}"
         )
+    # IHDR chunk: 13 data bytes at offset 16, CRC-32 over type+data next.
+    ihdr_crc = struct.unpack(">I", data[29:33])[0]
+    if binascii.crc32(data[12:29]) & 0xFFFFFFFF != ihdr_crc:
+        raise ValueError(f"{path} has a corrupt IHDR chunk (CRC mismatch)")
+    if b"IEND" not in data[-16:]:
+        raise ValueError(f"{path} is truncated (no IEND chunk at end)")
     return data
 
 
